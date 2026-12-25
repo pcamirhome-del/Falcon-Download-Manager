@@ -1,0 +1,6 @@
+{
+  "name": "SwiftGet Download Manager",
+  "description": "Interactive desktop-style download manager prototype with live segmented transfers, queues, scheduler, dark mode, and Arabic RTL support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
