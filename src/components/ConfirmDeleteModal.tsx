@@ -1,13 +1,14 @@
 import { AlertTriangle, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { TranslationKey } from '../data/i18n';
+import type { DeleteMode } from '../types/download';
 
 interface ConfirmDeleteModalProps {
   t: (key: TranslationKey, vars?: Record<string, string | number>) => string;
   count: number;
   singleName?: string;
   onCancel: () => void;
-  onConfirm: (deleteFromDisk: boolean) => void;
+  onConfirm: (mode: DeleteMode) => void;
 }
 
 export function ConfirmDeleteModal({
@@ -17,7 +18,7 @@ export function ConfirmDeleteModal({
   onCancel,
   onConfirm,
 }: ConfirmDeleteModalProps) {
-  const [deleteDisk, setDeleteDisk] = useState(false);
+  const [mode, setMode] = useState<DeleteMode>('listOnly');
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -52,22 +53,51 @@ export function ConfirmDeleteModal({
           </button>
         </div>
 
-        <div className="p-4 flex items-start gap-3 text-xs">
-          <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-          <div className="space-y-3 min-w-0">
-            <p className="text-slate-800 dark:text-slate-100 leading-relaxed">
+        <div className="p-4 space-y-3 text-xs">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <p className="text-slate-800 dark:text-slate-100 leading-relaxed font-medium">
               {count === 1 && singleName
                 ? t('confirmDeleteMsgSingle', { name: singleName })
                 : t('confirmDeleteMsgMulti', { count })}
             </p>
-            <label className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+          </div>
+
+          <div className="space-y-2 ps-6">
+            <label className="flex items-start gap-2.5 p-2.5 rounded-md border border-slate-200 dark:border-[#2a303d] hover:bg-slate-50 dark:hover:bg-[#1e222b] cursor-pointer">
               <input
-                type="checkbox"
-                checked={deleteDisk}
-                onChange={(e) => setDeleteDisk(e.target.checked)}
-                className="w-3.5 h-3.5 rounded accent-blue-600 cursor-pointer"
+                type="radio"
+                name="delete-mode"
+                checked={mode === 'listOnly'}
+                onChange={() => setMode('listOnly')}
+                className="mt-0.5 accent-blue-600 cursor-pointer"
               />
-              <span>{t('deleteFromDisk')}</span>
+              <div>
+                <div className="font-semibold text-slate-800 dark:text-slate-100">
+                  {t('deleteListOnly')}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  {t('deleteListOnlyDesc')}
+                </div>
+              </div>
+            </label>
+
+            <label className="flex items-start gap-2.5 p-2.5 rounded-md border border-slate-200 dark:border-[#2a303d] hover:bg-slate-50 dark:hover:bg-[#1e222b] cursor-pointer">
+              <input
+                type="radio"
+                name="delete-mode"
+                checked={mode === 'withFile'}
+                onChange={() => setMode('withFile')}
+                className="mt-0.5 accent-red-600 cursor-pointer"
+              />
+              <div>
+                <div className="font-semibold text-slate-800 dark:text-slate-100">
+                  {t('deleteWithFile')}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  {t('deleteWithFileDesc')}
+                </div>
+              </div>
             </label>
           </div>
         </div>
@@ -82,7 +112,7 @@ export function ConfirmDeleteModal({
           </button>
           <button
             type="button"
-            onClick={() => onConfirm(deleteDisk)}
+            onClick={() => onConfirm(mode)}
             className="inline-flex items-center px-3.5 h-8 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs font-medium cursor-pointer"
           >
             {t('delete')}

@@ -1,6 +1,7 @@
 import {
   Activity,
   Copy,
+  FileCheck2,
   FolderOpen,
   Layers,
   Pause,
@@ -23,6 +24,7 @@ interface ContextMenuProps {
   onOpenProgress: (item: DownloadItem) => void;
   onResume: (id: string) => void;
   onPause: (id: string) => void;
+  onOpenFile: (item: DownloadItem) => void;
   onMoveToQueue: (id: string, queueId: string) => void;
   onCopyUrl: (url: string) => void;
   onOpenFolder: (path: string) => void;
@@ -39,6 +41,7 @@ export function ContextMenu({
   onOpenProgress,
   onResume,
   onPause,
+  onOpenFile,
   onMoveToQueue,
   onCopyUrl,
   onOpenFolder,
@@ -63,14 +66,14 @@ export function ContextMenu({
     };
   }, [onClose]);
 
-  const clampedX = Math.min(x, window.innerWidth - 220);
-  const clampedY = Math.min(y, window.innerHeight - 280);
+  const clampedX = Math.min(x, window.innerWidth - 230);
+  const clampedY = Math.min(y, window.innerHeight - 330);
 
   return (
     <div
       ref={menuRef}
       style={{ top: Math.max(8, clampedY), left: Math.max(8, clampedX) }}
-      className="fixed z-50 w-52 py-1 rounded-md bg-white dark:bg-[#1e222b] border border-slate-200 dark:border-[#2e3545] shadow-lg text-[13px] select-none"
+      className="fixed z-50 w-56 py-1 rounded-md bg-white dark:bg-[#1e222b] border border-slate-200 dark:border-[#2e3545] shadow-lg text-[13px] select-none"
       role="menu"
     >
       <button
@@ -149,7 +152,7 @@ export function ContextMenu({
           role="menuitem"
         >
           <span className="truncate">{getQueueDisplayName(q, t)}</span>
-          {item.queueId === q.id && <span>•</span>}
+          {item.queueId === q.id && <span aria-hidden="true">•</span>}
         </button>
       ))}
 
@@ -158,14 +161,14 @@ export function ContextMenu({
       <button
         type="button"
         onClick={() => {
-          onCopyUrl(item.url);
+          onOpenFile(item);
           onClose();
         }}
         className="w-full flex items-center gap-2.5 px-3 h-8 text-start text-slate-800 dark:text-slate-100 hover:bg-blue-50 dark:hover:bg-blue-500/15 cursor-pointer"
         role="menuitem"
       >
-        <Copy className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-        <span className="truncate">{t('ctxCopyUrl')}</span>
+        <FileCheck2 className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+        <span className="truncate">{t('ctxOpenFile')}</span>
       </button>
 
       <button
@@ -179,6 +182,19 @@ export function ContextMenu({
       >
         <FolderOpen className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
         <span className="truncate">{t('ctxOpenFolder')}</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          onCopyUrl(item.url);
+          onClose();
+        }}
+        className="w-full flex items-center gap-2.5 px-3 h-8 text-start text-slate-800 dark:text-slate-100 hover:bg-blue-50 dark:hover:bg-blue-500/15 cursor-pointer"
+        role="menuitem"
+      >
+        <Copy className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+        <span className="truncate">{t('ctxCopyUrl')}</span>
       </button>
 
       <div className="my-1 border-t border-slate-200 dark:border-[#2c3240]" />

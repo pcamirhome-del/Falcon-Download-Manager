@@ -1,5 +1,5 @@
-import { FolderOpen, Play, Plus, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { AlertCircle, FolderOpen, Play, Plus, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import type { TranslationKey } from '../data/i18n';
 import { FOLDER_PRESETS, URL_PRESETS } from '../data/mockDownloads';
 import type { DownloadCategory, DownloadQueue } from '../types/download';
@@ -8,7 +8,15 @@ import {
   getQueueDisplayName,
   inferCategoryFromName,
   inferFileNameFromUrl,
+  isValidDownloadUrl,
 } from '../utils/formatters';
+
+export interface NewUrlEntry {
+  url: string;
+  fileName: string;
+  savePath: string;
+  category: DownloadCategory;
+}
 
 interface AddUrlModalProps {
   t: (key: TranslationKey, vars?: Record<string, string | number>) => string;
@@ -18,10 +26,7 @@ interface AddUrlModalProps {
   organizeByCategory: boolean;
   onClose: () => void;
   onSubmit: (payload: {
-    url: string;
-    fileName: string;
-    savePath: string;
-    category: DownloadCategory;
+    entries: NewUrlEntry[];
     connections: number;
     queueId: string;
     startNow: boolean;
@@ -34,7 +39,7 @@ const CATEGORIES: Array<{ id: DownloadCategory; labelKey: TranslationKey }> = [
   { id: 'compressed', labelKey: 'compressed' },
   { id: 'programs', labelKey: 'programs' },
   { id: 'documents', labelKey: 'documents' },
-  { id: 'torrents', labelKey: 'torrents' },
+  { id: 'other', labelKey: 'other' },
 ];
 
 export function AddUrlModal({
@@ -46,16 +51,13 @@ export function AddUrlModal({
   onClose,
   onSubmit,
 }: AddUrlModalProps) {
-  const [url, setUrl] = useState('');
-  const [fileName, setFileName] = useState('');
-  const [category, setCategory] = useState<DownloadCategory>('programs');
-  const [savePath, setSavePath] = useState(
-    organizeByCategory ? `${defaultFolder}\\${getCategorySubfolder('programs')}` : defaultFolder,
-  );
+  const [rawUrls, setRawUrls] = useState('');
+  const [categoryMode, setCategoryMode] = useState<'auto' | DownloadCategory>('auto');
+  const [savePath, setSavePath] = useState(defaultFolder);
   const [connections, setConnections] = useState(defaultConnections);
-  const [queueId, setQueueId] = useState(queues[0]?.id || 'main');
-  const [error, setError] = useState('');
+  const [queueId, setQueueId] = useState(queues.find((q) => q.isMain)?.id || queues[0]?.id || 'main');
   const [showFolderPicker, setShowFolderPicker] = useState(false);
+  const [submittedError, setSubmittedError] = useState('');
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -65,39 +67,52 @@ export function AddUrlModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const handleUrlChange = (nextUrl: string) => {
-    setUrl(nextUrl);
-    setError('');
-    const inferredName = inferFileNameFromUrl(nextUrl);
-    if (inferredName) {
-      setFileName(inferredName);
-      const inferredCat = inferCategoryFromName(nextUrl);
-      setCategory(inferredCat);
-      if (organizeByCategory) {
-        setSavePath(`${defaultFolder}\\${getCategorySubfolder(inferredCat)}`);
-      }
-    }
-  };
+  const parsed = useMemo(() => {
+    const lines = rawUrls.split(/\r?\n/);
+    const valid: string[] = [];
+    const invalidLines: number[] = [];
 
-  const handleCategoryChange = (nextCat: DownloadCategory) => {
-    setCategory(nextCat);
-    if (organizeByCategory) {
-      setSavePath(`${defaultFolder}\\${getCategorySubfolder(nextCat)}`);
-    }
-  };
+    lines.forEach((line, idx) => {
+      const trimmed = line.trim();
+      if (!trimmed) return;
+      if (isValidDownloadUrl(trimmed)) {
+        valid.push(trimmed);
+      } else {
+        invalidLines.push(idx + 1);
+      }
+    });
+
+    return { valid, invalidLines };
+  }, [rawUrls]);
 
   const handleAction = (startNow: boolean) => {
-    const trimmedUrl = url.trim();
-    if (!trimmedUrl) {
-      setError(t('urlRequired'));
+    if (parsed.valid.length === 0) {
+      setSubmittedError(t('urlsRequired'));
       return;
     }
-    const finalName = fileName.trim() || inferFileNameFromUrl(trimmedUrl) || 'download.bin';
+
+    const baseFolder = savePath.trim() || defaultFolder;
+    const entries: NewUrlEntry[] = parsed.valid.map((url) => {
+      const fileName = inferFileNameFromUrl(url);
+      const category =
+        categoryMode === 'auto'
+          ? inferCategoryFromName(fileName || url)
+          : categoryMode;
+      const itemFolder =
+        organizeByCategory && baseFolder === defaultFolder
+          ? `${baseFolder}\\${getCategorySubfolder(category)}`
+          : baseFolder;
+
+      return {
+        url,
+        fileName,
+        savePath: itemFolder,
+        category,
+      };
+    });
+
     onSubmit({
-      url: trimmedUrl,
-      fileName: finalName,
-      savePath: savePath.trim() || defaultFolder,
-      category,
+      entries,
       connections,
       queueId,
       startNow,
@@ -114,7 +129,7 @@ export function AddUrlModal({
       aria-modal="true"
       aria-label={t('addUrlTitle')}
     >
-      <div className="w-full max-w-lg rounded-lg bg-white dark:bg-[#181b22] border border-slate-300 dark:border-[#2e3545] shadow-2xl overflow-hidden">
+      <div className="w-full max-w-xl rounded-lg bg-white dark:bg-[#181b22] border border-slate-300 dark:border-[#2e3545] shadow-2xl overflow-hidden">
         {/* Title bar */}
         <div className="flex items-center justify-between px-4 h-10 bg-[#f3f5f8] dark:bg-[#13161c] border-b border-slate-200 dark:border-[#262b36]">
           <h2 className="text-[13px] font-semibold text-slate-900 dark:text-slate-100">
@@ -131,69 +146,87 @@ export function AddUrlModal({
         </div>
 
         <div className="p-4 space-y-3.5 text-xs">
-          <p className="text-slate-500 dark:text-slate-400">{t('addUrlSubtitle')}</p>
-
-          {/* URL input */}
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label
-                htmlFor="add-url-input"
-                className="font-semibold text-slate-700 dark:text-slate-300"
+                htmlFor="add-urls-textarea"
+                className="font-semibold text-slate-700 dark:text-slate-200"
               >
-                {t('labelUrl')}
+                {t('labelUrls')}
               </label>
-              <div className="flex items-center gap-1.5 overflow-x-auto">
-                <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
-                  {t('samplePresets')}:
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                  {t('samples')}:
                 </span>
-                {URL_PRESETS.map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => handleUrlChange(preset.url)}
-                    className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    {preset.label}
-                  </button>
-                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRawUrls(URL_PRESETS.single);
+                    setSubmittedError('');
+                  }}
+                  className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  {t('sampleSingle')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRawUrls(URL_PRESETS.batch);
+                    setSubmittedError('');
+                  }}
+                  className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  {t('sampleBatch')}
+                </button>
               </div>
             </div>
-            <input
-              id="add-url-input"
-              type="text"
+            <textarea
+              id="add-urls-textarea"
+              rows={4}
               autoFocus
-              value={url}
-              onChange={(e) => handleUrlChange(e.target.value)}
-              placeholder={t('urlPlaceholder')}
+              value={rawUrls}
+              onChange={(e) => {
+                setRawUrls(e.target.value);
+                setSubmittedError('');
+              }}
+              placeholder={t('urlsPlaceholder')}
               dir="ltr"
-              className="w-full h-9 px-2.5 rounded-md font-mono text-xs bg-white dark:bg-[#12151b] border border-slate-300 dark:border-[#323846] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 text-start"
+              className="w-full p-2.5 rounded-md font-mono text-xs bg-white dark:bg-[#12151b] border border-slate-300 dark:border-[#323846] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 text-start resize-y"
             />
-            {error && <p className="text-[11px] text-red-600 dark:text-red-400">{error}</p>}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="text-slate-500 dark:text-slate-400">{t('addUrlHint')}</span>
+              {parsed.valid.length > 0 && (
+                <span className="font-medium text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
+                  {t('validUrlsCount', { valid: parsed.valid.length })}
+                </span>
+              )}
+            </div>
+
+            {parsed.invalidLines.length > 0 && (
+              <div className="flex items-start gap-1.5 text-[11px] text-amber-700 dark:text-amber-400">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>
+                  {t('invalidLineWarning', {
+                    count: parsed.invalidLines.length,
+                    lines: parsed.invalidLines.join(', '),
+                  })}
+                </span>
+              </div>
+            )}
+
+            {submittedError && (
+              <div className="flex items-start gap-1.5 text-[11px] text-red-600 dark:text-red-400">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>{submittedError}</span>
+              </div>
+            )}
           </div>
 
-          {/* File name */}
+          {/* Save Folder */}
           <div className="space-y-1">
             <label
-              htmlFor="add-filename-input"
-              className="block font-semibold text-slate-700 dark:text-slate-300"
-            >
-              {t('labelFileName')}
-            </label>
-            <input
-              id="add-filename-input"
-              type="text"
-              value={fileName}
-              onChange={(e) => setFileName(e.target.value)}
-              dir="ltr"
-              className="w-full h-8 px-2.5 rounded-md font-mono text-xs bg-white dark:bg-[#12151b] border border-slate-300 dark:border-[#323846] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 text-start"
-            />
-          </div>
-
-          {/* Save To folder */}
-          <div className="space-y-1 relative">
-            <label
               htmlFor="add-save-input"
-              className="block font-semibold text-slate-700 dark:text-slate-300"
+              className="block font-semibold text-slate-700 dark:text-slate-200"
             >
               {t('labelSaveTo')}
             </label>
@@ -204,7 +237,7 @@ export function AddUrlModal({
                 value={savePath}
                 onChange={(e) => setSavePath(e.target.value)}
                 dir="ltr"
-                className="flex-1 h-8 px-2.5 rounded-md font-mono text-xs bg-white dark:bg-[#12151b] border border-slate-300 dark:border-[#323846] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 text-start"
+                className="flex-1 h-8 px-2.5 rounded-md font-mono text-xs bg-white dark:bg-[#12151b] border border-slate-300 dark:border-[#323846] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500 text-start"
               />
               <button
                 type="button"
@@ -236,20 +269,23 @@ export function AddUrlModal({
           </div>
 
           {/* Category + Queue */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
               <label
                 htmlFor="add-category-select"
-                className="block font-semibold text-slate-700 dark:text-slate-300"
+                className="block font-semibold text-slate-700 dark:text-slate-200"
               >
                 {t('labelCategory')}
               </label>
               <select
                 id="add-category-select"
-                value={category}
-                onChange={(e) => handleCategoryChange(e.target.value as DownloadCategory)}
+                value={categoryMode}
+                onChange={(e) =>
+                  setCategoryMode(e.target.value as 'auto' | DownloadCategory)
+                }
                 className="w-full h-8 px-2 rounded-md text-xs bg-white dark:bg-[#12151b] border border-slate-300 dark:border-[#323846] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
               >
+                <option value="auto">{t('categoryAuto')}</option>
                 {CATEGORIES.map((c) => (
                   <option key={c.id} value={c.id}>
                     {t(c.labelKey)}
@@ -261,7 +297,7 @@ export function AddUrlModal({
             <div className="space-y-1">
               <label
                 htmlFor="add-queue-select"
-                className="block font-semibold text-slate-700 dark:text-slate-300"
+                className="block font-semibold text-slate-700 dark:text-slate-200"
               >
                 {t('labelQueue')}
               </label>
@@ -280,19 +316,17 @@ export function AddUrlModal({
             </div>
           </div>
 
-          {/* Connections Slider 1–32 */}
+          {/* Connections Slider */}
           <div className="pt-1 space-y-1.5">
             <div className="flex items-center justify-between">
               <label
                 htmlFor="add-conn-slider"
-                className="font-semibold text-slate-700 dark:text-slate-300"
+                className="font-semibold text-slate-700 dark:text-slate-200"
               >
                 {t('labelConnections')}
               </label>
               <span className="font-mono font-semibold tabular-nums text-blue-700 dark:text-blue-400">
-                {connections === 1
-                  ? t('connectionsSingle')
-                  : t('connectionsValue', { count: connections })}
+                {t('connectionsValue', { count: connections })}
               </span>
             </div>
             <input
@@ -307,7 +341,7 @@ export function AddUrlModal({
             />
             <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
               <span>{t('connectionsHint')}</span>
-              <span className="font-mono tabular-nums shrink-0 ms-2">1–32</span>
+              <span className="font-mono tabular-nums shrink-0 ms-2 bidi-ltr">1–32</span>
             </div>
           </div>
         </div>

@@ -6,6 +6,7 @@ import {
   Clock,
   PauseCircle,
   Plus,
+  RotateCcw,
   Search,
   Trash2,
   X,
@@ -14,6 +15,7 @@ import type { MouseEvent } from 'react';
 import type { TranslationKey } from '../data/i18n';
 import type {
   DownloadItem,
+  DownloadQueue,
   DownloadStatus,
   Locale,
   SortDirection,
@@ -27,6 +29,7 @@ import {
   formatSpeed,
   getEtaSeconds,
   getProgressPercent,
+  getQueueDisplayName,
 } from '../utils/formatters';
 import { FileTypeIcon } from './FileTypeIcon';
 
@@ -34,7 +37,7 @@ interface DownloadsTableProps {
   t: (key: TranslationKey, vars?: Record<string, string | number>) => string;
   locale: Locale;
   items: DownloadItem[];
-  totalCount: number;
+  queues: DownloadQueue[];
   selectedIds: Set<string>;
   searchQuery: string;
   statusFilter: StatusFilter;
@@ -49,6 +52,7 @@ interface DownloadsTableProps {
   onRowClick: (item: DownloadItem, e: MouseEvent<HTMLTableRowElement>) => void;
   onRowDoubleClick: (item: DownloadItem) => void;
   onRowContextMenu: (item: DownloadItem, e: MouseEvent<HTMLTableRowElement>) => void;
+  onRetryItem: (id: string) => void;
   onClearCompleted: () => void;
   onAddUrl: () => void;
 }
@@ -57,8 +61,9 @@ const STATUS_TABS: Array<{ id: StatusFilter; labelKey: TranslationKey }> = [
   { id: 'all', labelKey: 'statusAll' },
   { id: 'downloading', labelKey: 'statusDownloading' },
   { id: 'paused', labelKey: 'statusPaused' },
-  { id: 'completed', labelKey: 'statusCompleted' },
   { id: 'queued', labelKey: 'statusQueued' },
+  { id: 'completed', labelKey: 'statusCompleted' },
+  { id: 'error', labelKey: 'statusError' },
 ];
 
 function StatusLabel({
@@ -126,7 +131,7 @@ export function DownloadsTable({
   t,
   locale,
   items,
-  totalCount,
+  queues,
   selectedIds,
   searchQuery,
   statusFilter,
@@ -141,6 +146,7 @@ export function DownloadsTable({
   onRowClick,
   onRowDoubleClick,
   onRowContextMenu,
+  onRetryItem,
   onClearCompleted,
   onAddUrl,
 }: DownloadsTableProps) {
@@ -148,6 +154,8 @@ export function DownloadsTable({
     items.length > 0 && items.every((item) => selectedIds.has(item.id));
   const someVisibleSelected =
     items.some((item) => selectedIds.has(item.id)) && !allVisibleSelected;
+
+  const queueMap = new Map(queues.map((q) => [q.id, getQueueDisplayName(q, t)]));
 
   const renderSortIcon = (field: SortField) => {
     if (sortField !== field) return null;
@@ -163,7 +171,6 @@ export function DownloadsTable({
       {/* Filter / Search Bar */}
       <div className="shrink-0 flex flex-wrap items-center justify-between gap-2.5 px-3 py-2 border-b border-slate-200 dark:border-[#262b36] bg-[#fafbfc] dark:bg-[#14171e]">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
-          {/* Segmented status filter */}
           <div
             className="flex items-center gap-0.5 p-0.5 rounded-md bg-slate-200/70 dark:bg-[#1e222b] overflow-x-auto max-w-full"
             role="tablist"
@@ -198,7 +205,6 @@ export function DownloadsTable({
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto">
-          {/* Search input */}
           <div className="relative flex-1 sm:w-64 sm:flex-none">
             <Search
               className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute start-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -227,7 +233,7 @@ export function DownloadsTable({
             <button
               type="button"
               onClick={onClearCompleted}
-              className="hidden md:inline-flex items-center gap-1.5 px-2.5 h-8 rounded-md border border-slate-200 dark:border-[#2c3240] bg-white dark:bg-[#1a1e26] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#232833] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden md:inline-flex items-center gap-1.5 px-2.5 h-8 rounded-md border border-slate-200 dark:border-[#2c3240] bg-white dark:bg-[#1a1e26] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#232833] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               <Trash2 className="w-3.5 h-3.5 shrink-0" />
               <span>{t('clearCompleted')}</span>
@@ -252,11 +258,11 @@ export function DownloadsTable({
               className="mt-4 inline-flex items-center gap-1.5 px-3.5 h-8 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>{t('emptyAction')}</span>
+              <span>{t('addUrl')}</span>
             </button>
           </div>
         ) : (
-          <table className="w-full border-collapse text-start text-[13px] min-w-[820px]">
+          <table className="w-full border-collapse text-start text-[13px] min-w-[940px]">
             <thead className="sticky top-0 z-10 bg-[#f3f5f8] dark:bg-[#181b22] border-b border-slate-200 dark:border-[#262b36] select-none">
               <tr className="h-8 text-xs font-semibold text-slate-600 dark:text-slate-400">
                 <th className="w-9 px-3 text-center">
@@ -291,7 +297,7 @@ export function DownloadsTable({
                     {renderSortIcon('totalBytes')}
                   </button>
                 </th>
-                <th className="w-48 px-3 text-start">
+                <th className="w-44 px-3 text-start">
                   <button
                     type="button"
                     onClick={() => onSort('progress')}
@@ -311,7 +317,7 @@ export function DownloadsTable({
                     {renderSortIcon('speedBps')}
                   </button>
                 </th>
-                <th className="w-24 px-2 text-end">
+                <th className="w-20 px-2 text-end">
                   <button
                     type="button"
                     onClick={() => onSort('etaSeconds')}
@@ -329,6 +335,16 @@ export function DownloadsTable({
                   >
                     <span>{t('colStatus')}</span>
                     {renderSortIcon('status')}
+                  </button>
+                </th>
+                <th className="w-28 px-2 text-start">
+                  <button
+                    type="button"
+                    onClick={() => onSort('queueId')}
+                    className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer whitespace-nowrap"
+                  >
+                    <span>{t('colQueue')}</span>
+                    {renderSortIcon('queueId')}
                   </button>
                 </th>
                 <th className="w-36 px-3 text-end">
@@ -349,6 +365,7 @@ export function DownloadsTable({
                 const pct = getProgressPercent(item);
                 const eta = getEtaSeconds(item);
                 const isDownloading = item.status === 'downloading';
+                const qName = queueMap.get(item.queueId) || item.queueId;
 
                 return (
                   <tr
@@ -356,7 +373,7 @@ export function DownloadsTable({
                     onClick={(e) => onRowClick(item, e)}
                     onDoubleClick={() => onRowDoubleClick(item)}
                     onContextMenu={(e) => onRowContextMenu(item, e)}
-                    className={`h-[42px] transition-colors cursor-pointer ${
+                    className={`h-[44px] transition-colors cursor-pointer ${
                       selected
                         ? 'bg-blue-50/90 dark:bg-blue-500/12'
                         : 'hover:bg-slate-50 dark:hover:bg-[#171a22]'
@@ -392,24 +409,42 @@ export function DownloadsTable({
                           >
                             {item.fileName}
                           </div>
-                          {item.torrent ? (
-                            <div className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                              {t('seedsPeers', {
-                                sc: item.torrent.seedsConnected,
-                                st: item.torrent.seedsTotal,
-                                pc: item.torrent.peersConnected,
-                                pt: item.torrent.peersTotal,
-                              })}
-                              {item.torrent.ratio > 0 && (
+                          {item.status === 'error' ? (
+                            <div className="flex items-center gap-2 text-[11px] text-red-600 dark:text-red-400 truncate mt-0.5">
+                              <span className="truncate">
+                                {item.errorMessage || t('errSimulatedNetwork')}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onRetryItem(item.id);
+                                }}
+                                className="inline-flex items-center gap-1 font-medium text-blue-600 dark:text-blue-400 hover:underline shrink-0 cursor-pointer"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                                <span>{t('btnRetry')}</span>
+                              </button>
+                            </div>
+                          ) : item.videoMeta ? (
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                              <span className="font-mono bidi-ltr">
+                                {item.videoMeta.quality === 'audio'
+                                  ? t('audioOnlyLabel')
+                                  : item.videoMeta.quality}
+                              </span>
+                              <span className="mx-1" aria-hidden="true">·</span>
+                              <span>{item.videoMeta.channel}</span>
+                              {item.videoMeta.subtitleMode !== 'none' && (
                                 <>
                                   <span className="mx-1" aria-hidden="true">·</span>
-                                  <span>{t('ratioLabel', { ratio: item.torrent.ratio.toFixed(2) })}</span>
+                                  <span>
+                                    {item.videoMeta.subtitleDelivery === 'separate'
+                                      ? t('videoTagSep')
+                                      : t('videoTagEmbed')}
+                                  </span>
                                 </>
                               )}
-                            </div>
-                          ) : item.status === 'error' && item.errorMessage ? (
-                            <div className="text-[11px] text-red-600 dark:text-red-400 truncate mt-0.5">
-                              {item.errorMessage}
                             </div>
                           ) : null}
                         </div>
@@ -417,7 +452,7 @@ export function DownloadsTable({
                     </td>
 
                     <td className="px-2 text-end font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                      {formatBytes(item.totalBytes)}
+                      <span className="bidi-ltr">{formatBytes(item.totalBytes)}</span>
                     </td>
 
                     <td className="px-3">
@@ -428,48 +463,44 @@ export function DownloadsTable({
                             style={{ width: `${pct.toFixed(1)}%` }}
                           />
                         </div>
-                        <span className="w-11 text-end font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300 shrink-0">
+                        <span className="w-11 text-end font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300 shrink-0 bidi-ltr">
                           {pct >= 100 ? '100%' : `${pct.toFixed(1)}%`}
                         </span>
                       </div>
                     </td>
 
                     <td className="px-2 text-end font-mono text-xs tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                      {isDownloading ? formatSpeed(item.speedBps) : t('na')}
+                      {isDownloading ? (
+                        <span className="bidi-ltr">{formatSpeed(item.speedBps)}</span>
+                      ) : (
+                        t('na')
+                      )}
                     </td>
 
                     <td className="px-2 text-end font-mono text-xs tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                      {isDownloading ? formatEta(eta, locale) : t('na')}
+                      {isDownloading ? (
+                        <span className="bidi-ltr">{formatEta(eta, locale)}</span>
+                      ) : (
+                        t('na')
+                      )}
                     </td>
 
                     <td className="px-2 text-xs">
                       <StatusLabel status={item.status} t={t} />
                     </td>
 
+                    <td className="px-2 text-xs text-slate-600 dark:text-slate-400 truncate max-w-[120px]">
+                      {qName}
+                    </td>
+
                     <td className="px-3 text-end font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                      {formatDate(item.dateAdded, locale)}
+                      <span className="bidi-ltr">{formatDate(item.dateAdded, locale)}</span>
                     </td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
-        )}
-      </div>
-
-      {/* Minimal quiet table count footer */}
-      <div className="shrink-0 flex items-center justify-between px-3 h-7 border-t border-slate-200 dark:border-[#262b36] bg-[#f6f7f9] dark:bg-[#161920] text-[11px] text-slate-500 dark:text-slate-400 select-none">
-        <span className="font-mono tabular-nums">
-          {t('showingCount', { shown: items.length, total: totalCount })}
-        </span>
-        {hasCompleted && (
-          <button
-            type="button"
-            onClick={onClearCompleted}
-            className="md:hidden text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-          >
-            {t('clearCompleted')}
-          </button>
         )}
       </div>
     </main>

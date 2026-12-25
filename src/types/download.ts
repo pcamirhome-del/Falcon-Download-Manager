@@ -1,8 +1,8 @@
 export type DownloadStatus =
   | 'downloading'
   | 'paused'
-  | 'completed'
   | 'queued'
+  | 'completed'
   | 'error';
 
 export type DownloadCategory =
@@ -11,12 +11,12 @@ export type DownloadCategory =
   | 'compressed'
   | 'programs'
   | 'documents'
-  | 'torrents';
+  | 'other';
 
 export type CategoryFilter = 'all' | DownloadCategory;
 export type StatusFilter = 'all' | DownloadStatus;
 
-export type Locale = 'en' | 'ar';
+export type Locale = 'ar' | 'en';
 export type Theme = 'light' | 'dark';
 
 export type SortField =
@@ -26,11 +26,12 @@ export type SortField =
   | 'speedBps'
   | 'etaSeconds'
   | 'status'
+  | 'queueId'
   | 'dateAdded';
 
 export type SortDirection = 'asc' | 'desc';
 
-export type ConnectionState = 'receiving' | 'connecting' | 'idle' | 'done' | 'paused';
+export type ConnectionState = 'receiving' | 'connecting' | 'idle' | 'done' | 'paused' | 'error';
 
 export interface DownloadSegment {
   id: number;
@@ -41,14 +42,27 @@ export interface DownloadSegment {
   state: ConnectionState;
 }
 
-export interface TorrentInfo {
-  seedsConnected: number;
-  seedsTotal: number;
-  peersConnected: number;
-  peersTotal: number;
-  uploadSpeedBps: number;
-  ratio: number;
+export interface VideoMeta {
+  quality: VideoQuality;
+  channel: string;
+  durationSec: number;
+  subtitleMode: SubtitleMode;
+  subtitleLang?: string;
+  subtitleDelivery?: SubtitleDelivery;
+  embedThumbnail: boolean;
 }
+
+export type VideoQuality =
+  | '2160p'
+  | '1440p'
+  | '1080p'
+  | '720p'
+  | '480p'
+  | '360p'
+  | 'audio';
+
+export type SubtitleMode = 'none' | 'manual' | 'auto';
+export type SubtitleDelivery = 'embed' | 'separate';
 
 export interface DownloadItem {
   id: string;
@@ -69,54 +83,84 @@ export interface DownloadItem {
   queueId: string;
   dateAdded: number;
   errorMessage?: string;
-  torrent?: TorrentInfo;
+  videoMeta?: VideoMeta;
 }
 
-export type CompletionAction = 'none' | 'notify' | 'exit' | 'sleep';
+export type CompletionAction = 'none' | 'exit' | 'shutdown';
 
 export interface DownloadQueue {
   id: string;
-  nameKey?: 'mainQueue' | 'nightQueue' | 'syncQueue';
+  isMain?: boolean;
+  nameKey?: 'mainQueue' | 'nightQueue' | 'workdayQueue';
   customName?: string;
-  scheduleEnabled: boolean;
-  startTime: string; // HH:MM
-  stopTime: string;  // HH:MM
+  enabled: boolean;
+  startTime: string; // HH:MM (24h)
+  stopTime: string;  // HH:MM (24h)
   days: number[];    // 0 = Sun, 1 = Mon ... 6 = Sat
-  maxConcurrent: number;
-  running: boolean;
   onComplete: CompletionAction;
 }
 
 export interface BrowserIntegrationSettings {
-  chrome: boolean;
-  edge: boolean;
-  firefox: boolean;
-  brave: boolean;
-  opera: boolean;
-  captureClipboard: boolean;
-  fileTypes: string;
+  enabled: boolean;
+  port: number;
+  token: string;
+  extensionToken: string;
+  extensionCaptureEnabled: boolean;
+}
+
+export interface ToolsStatus {
+  ytdlpInstalled: boolean;
+  ytdlpVersion: string;
+  ytdlpDownloading?: boolean;
+  ytdlpProgress?: number;
+  ffmpegInstalled: boolean;
+  ffmpegVersion: string;
 }
 
 export interface AppOptions {
   defaultConnections: number;
   maxConcurrentDownloads: number;
-  connectionTimeoutSec: number;
-  retryCount: number;
   speedLimitEnabled: boolean;
   speedLimitKbps: number;
   defaultFolder: string;
-  tempFolder: string;
   organizeByCategory: boolean;
-  askBeforeOverwrite: boolean;
-  launchOnStartup: boolean;
-  playSoundOnComplete: boolean;
-  showNotificationOnComplete: boolean;
-  confirmBeforeDeleteActive: boolean;
+  confirmBeforeDelete: boolean;
   browser: BrowserIntegrationSettings;
+  tools: ToolsStatus;
+}
+
+export interface GrabbedLink {
+  id: string;
+  fileName: string;
+  url: string;
+  ext: string;
+  sizeBytes: number;
+  category: DownloadCategory;
+  sourcePage: string;
+}
+
+export interface VideoEpisode {
+  id: string;
+  title: string;
+  durationSec: number;
+  url: string;
+}
+
+export interface FetchedVideoInfo {
+  url: string;
+  isPlaylist: boolean;
+  title: string;
+  channel: string;
+  durationSec: number;
+  thumbnailAccent: 'blue' | 'emerald' | 'amber' | 'slate';
+  thumbnailTag: string;
+  episodes: VideoEpisode[];
 }
 
 export interface ToastMessage {
   id: string;
   text: string;
-  kind: 'info' | 'success' | 'warning';
+  kind: 'info' | 'success' | 'warning' | 'error';
 }
+
+export type DeleteMode = 'listOnly' | 'withFile';

@@ -5,6 +5,7 @@ import type {
   DownloadSegment,
   DownloadStatus,
   Locale,
+  VideoQuality,
 } from '../types/download';
 
 export function formatBytes(bytes: number, decimals = 1): string {
@@ -21,7 +22,17 @@ export function formatSpeed(bps: number): string {
   if (!Number.isFinite(bps) || bps <= 0) return '0 KB/s';
   if (bps < 1024) return `${Math.round(bps)} B/s`;
   if (bps < 1024 * 1024) return `${(bps / 1024).toFixed(0)} KB/s`;
-  return `${(bps / (1024 * 1024)).toFixed(2)} MB/s`;
+  return `${(bps / (1024 * 1024)).toFixed(1)} MB/s`;
+}
+
+export function formatDuration(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (hrs > 0) return `${hrs}:${pad(mins)}:${pad(secs)}`;
+  return `${pad(mins)}:${pad(secs)}`;
 }
 
 export function formatEta(seconds: number | null, locale: Locale): string {
@@ -31,27 +42,20 @@ export function formatEta(seconds: number | null, locale: Locale): string {
   const mins = Math.floor((s % 3600) / 60);
   const secs = s % 60;
   const pad = (n: number) => String(n).padStart(2, '0');
-
   if (hrs > 0) {
-    return locale === 'ar'
-      ? `${hrs} س ${pad(mins)} د`
-      : `${hrs}h ${pad(mins)}m`;
+    return locale === 'ar' ? `${hrs}h ${pad(mins)}m` : `${hrs}h ${pad(mins)}m`;
   }
   return `${pad(mins)}:${pad(secs)}`;
 }
 
 export function formatDate(timestamp: number, locale: Locale): string {
   const d = new Date(timestamp);
-  const datePart = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
+  const datePart = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
   }).format(d);
-  const timePart = new Intl.DateTimeFormat('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(d);
+  const timePart = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   return `${datePart} ${timePart}`;
 }
 
@@ -67,7 +71,7 @@ export function getEtaSeconds(item: DownloadItem): number | null {
 }
 
 export function extractHost(url: string): string {
-  if (url.startsWith('magnet:?')) return 'BitTorrent DHT';
+  if (url.startsWith('magnet:?')) return 'magnet-link';
   try {
     return new URL(url).hostname;
   } catch {
@@ -75,9 +79,27 @@ export function extractHost(url: string): string {
   }
 }
 
+export function isValidDownloadUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('magnet:?')) return trimmed.includes('xt=');
+  try {
+    const parsed = new URL(trimmed);
+    return (
+      (parsed.protocol === 'http:' ||
+        parsed.protocol === 'https:' ||
+        parsed.protocol === 'ftp:') &&
+      Boolean(parsed.hostname) &&
+      parsed.hostname.includes('.')
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function inferFileNameFromUrl(url: string): string {
   const trimmed = url.trim();
-  if (!trimmed) return '';
+  if (!trimmed) return 'download.bin';
   if (trimmed.startsWith('magnet:?')) {
     const match = trimmed.match(/dn=([^&]+)/i);
     if (match?.[1]) {
@@ -87,40 +109,66 @@ export function inferFileNameFromUrl(url: string): string {
         return match[1];
       }
     }
-    return 'magnet-download.torrent';
+    return 'magnet-transfer.bin';
   }
   try {
     const parsed = new URL(trimmed);
     const parts = parsed.pathname.split('/').filter(Boolean);
     const last = parts[parts.length - 1];
-    return last ? decodeURIComponent(last) : 'download.bin';
+    if (last && last.includes('.')) {
+      return decodeURIComponent(last);
+    }
+    if (last) {
+      return `${decodeURIComponent(last)}.bin`;
+    }
+    return `${parsed.hostname.replace(/\./g, '_')}_file.bin`;
   } catch {
-    const parts = trimmed.split('/').filter(Boolean);
-    return parts[parts.length - 1] || 'download.bin';
+    return 'download.bin';
   }
 }
 
 export function inferCategoryFromName(nameOrUrl: string): DownloadCategory {
   const lower = nameOrUrl.toLowerCase();
-  if (lower.startsWith('magnet:?') || /\.torrent(\?|$)/.test(lower)) return 'torrents';
   if (/\.(mp4|mkv|avi|mov|webm|wmv|flv|m4v)(\?|$)/.test(lower)) return 'video';
   if (/\.(mp3|flac|wav|aac|ogg|m4a|opus)(\?|$)/.test(lower)) return 'audio';
   if (/\.(zip|rar|7z|tar|gz|bz2|xz|zst)(\?|$)/.test(lower)) return 'compressed';
   if (/\.(exe|msi|dmg|pkg|deb|rpm|appimage|iso|img|apk)(\?|$)/.test(lower)) return 'programs';
   if (/\.(pdf|doc|docx|xls|xlsx|ppt|pptx|epub|txt|csv)(\?|$)/.test(lower)) return 'documents';
-  return 'compressed';
+  return 'other';
 }
 
 export function getCategorySubfolder(category: DownloadCategory): string {
   const map: Record<DownloadCategory, string> = {
     video: 'Video',
-    audio: 'Music',
+    audio: 'Audio',
     compressed: 'Compressed',
     programs: 'Programs',
     documents: 'Documents',
-    torrents: 'Torrents',
+    other: 'Other',
   };
   return map[category];
+}
+
+export function estimateVideoSizeBytes(durationSec: number, quality: VideoQuality): number {
+  // Approximate MB/min bitrates for realistic yt-dlp output sizing
+  const mbPerMinMap: Record<VideoQuality, number> = {
+    '2160p': 145,
+    '1440p': 74,
+    '1080p': 34,
+    '720p': 18,
+    '480p': 10,
+    '360p': 5.8,
+    audio: 1.65,
+  };
+  const mins = Math.max(0.5, durationSec / 60);
+  return Math.round(mins * mbPerMinMap[quality] * 1024 * 1024);
+}
+
+export function sanitizeFileName(name: string): string {
+  return name
+    .replace(/[<>:"/\\|?*]+/g, '')
+    .replace(/\s+/g, '_')
+    .slice(0, 72) || 'video';
 }
 
 export function createSegments(
@@ -154,7 +202,9 @@ export function createSegments(
           ? 'receiving'
           : status === 'paused'
             ? 'paused'
-            : 'idle';
+            : status === 'error'
+              ? 'error'
+              : 'idle';
 
     segments.push({
       id: i + 1,
@@ -169,9 +219,16 @@ export function createSegments(
   return segments;
 }
 
+export function generatePairingToken(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const block = (len: number) =>
+    Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+  return `FLC-${block(4)}-${block(4)}-${block(4)}`;
+}
+
 export function getQueueDisplayName(
   queue: DownloadQueue,
-  t: (key: 'mainQueue' | 'nightQueue' | 'syncQueue') => string,
+  t: (key: 'mainQueue' | 'nightQueue' | 'workdayQueue') => string,
 ): string {
   if (queue.nameKey) return t(queue.nameKey);
   return queue.customName || queue.id;

@@ -1,4 +1,4 @@
-import { CheckCircle2, Info, AlertTriangle, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import type { ToastMessage } from '../types/download';
 
 interface ToastContainerProps {
@@ -11,7 +11,7 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
 
   return (
     <div
-      className="fixed bottom-9 end-4 z-[60] flex flex-col gap-2 max-w-sm pointer-events-none"
+      className="fixed bottom-9 end-4 z-[70] flex flex-col gap-2 max-w-sm pointer-events-none"
       aria-live="polite"
     >
       {toasts.map((toast) => {
@@ -20,13 +20,17 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
             ? CheckCircle2
             : toast.kind === 'warning'
               ? AlertTriangle
-              : Info;
+              : toast.kind === 'error'
+                ? AlertCircle
+                : Info;
         const iconColor =
           toast.kind === 'success'
             ? 'text-emerald-600 dark:text-emerald-400'
             : toast.kind === 'warning'
               ? 'text-amber-600 dark:text-amber-400'
-              : 'text-blue-600 dark:text-blue-400';
+              : toast.kind === 'error'
+                ? 'text-red-600 dark:text-red-400'
+                : 'text-blue-600 dark:text-blue-400';
 
         return (
           <div

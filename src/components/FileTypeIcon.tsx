@@ -1,10 +1,10 @@
 import {
+  File,
   FileArchive,
   FileAudio,
   FileBox,
   FileText,
   Film,
-  Magnet,
 } from 'lucide-react';
 import type { DownloadCategory } from '../types/download';
 
@@ -42,10 +42,10 @@ const STYLE_MAP: Record<
     bg: 'bg-sky-500/12 dark:bg-sky-400/15',
     color: 'text-sky-700 dark:text-sky-400',
   },
-  torrents: {
-    icon: Magnet,
-    bg: 'bg-emerald-500/12 dark:bg-emerald-400/15',
-    color: 'text-emerald-700 dark:text-emerald-400',
+  other: {
+    icon: File,
+    bg: 'bg-slate-500/12 dark:bg-slate-400/15',
+    color: 'text-slate-600 dark:text-slate-400',
   },
 };
 
@@ -66,5 +66,27 @@ export function FileTypeIcon({ category, size = 'sm' }: FileTypeIconProps) {
     >
       <Icon className={iconSize} strokeWidth={2} />
     </span>
+  );
+}
+
+/** Crisp geometric Falcon emblem SVG mark */
+export function FalconLogo({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M3 10.5L13.5 4L11.2 9.5L21 8L11.8 14.5L13.8 20L6.5 14.2L3 10.5Z"
+        fill="currentColor"
+      />
+      <path
+        d="M12 14.5L16.5 19.5L12.5 18L12 14.5Z"
+        fill="currentColor"
+        opacity="0.6"
+      />
+    </svg>
   );
 }
